@@ -195,3 +195,5 @@ export enum ANSI_COLOR {
 export const ansiFormat = (str: string, color: ANSI_COLOR) => {
   return `\u001b[0;${color as number}m` + str + "\u001b[0m";
 };
+
+export const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));

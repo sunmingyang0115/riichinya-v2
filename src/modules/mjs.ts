@@ -1,4 +1,4 @@
-import { EmbedBuilder, Message } from "discord.js";
+import { EmbedBuilder, Message, Client } from "discord.js";
 import { DocBuilder, ExpectedType } from "../data/doc_manager";
 import { EmbedManager } from "../data/embed_manager";
 import { linkHandler } from "./mjs/cmd_link";
@@ -9,14 +9,35 @@ import { existsSync, mkdirSync } from "fs";
 import { BotModule } from "../data/bot_module";
 import { BotRegistrar } from "../data/bot_registrar";
 import { BotConfig } from "../data/bot_config";
+import { CronJob } from "cron";
+import { MjsDatabase } from "./mjs/sql_db";
+import { MajsoulUser } from "./mjs/majsoul_user";
 
 export class MjsModule implements BotModule {
-    getCommandName() { return 'mjs'; }
+  getCommandName() {
+    return "mjs";
+  }
 
-    init(ctx: BotRegistrar): void | Promise<void> {
-        ctx.addMessageCommand(this.getCommandName(), this.runCommand.bind(this));
-    }
-    
+  init(ctx: BotRegistrar): void | Promise<void> {
+    ctx.addMessageCommand(this.getCommandName(), this.runCommand.bind(this));
+  }
+
+  async botReady(conf: BotConfig, c: Client) {
+    const wwydJob = new CronJob(
+      "0 * * * *",
+      async () => {
+        const linkedAccounts = await MjsDatabase.getAllUsers();
+        linkedAccounts.map(async (user) => {
+          const majsoulUser = new MajsoulUser(user.amaeId);
+          return await majsoulUser.fetchLightStats();
+        });
+      },
+      null,
+      true,
+      "America/Toronto"
+    );
+    wwydJob.start();
+  }
 
   async runCommand(conf: BotConfig, event: Message<boolean>, args: string[]) {
     const eb = new EmbedManager(this.getCommandName(), event.client);
@@ -53,7 +74,7 @@ export class MjsModule implements BotModule {
     if (!existsSync("tmp")) {
       mkdirSync("tmp");
     }
-    
+
     const isValidSubcommand = Object.keys(subcommands).includes(args[0]);
 
     if (isValidSubcommand) {
@@ -72,7 +93,9 @@ export class MjsModule implements BotModule {
       eb.addContent(
         `Available commands are ${Object.keys(subcommands)
           .map((command) => `\`${command}\``)
-          .join(", ")}.\nFor example, try \`ron mjs stats <username>\` to get Majsoul stats.`
+          .join(
+            ", "
+          )}.\nFor example, try \`ron mjs stats <username>\` to get Majsoul stats.`
       );
       event.reply({ embeds: [eb] });
     }

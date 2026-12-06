@@ -1,7 +1,13 @@
 import { codeBlock, EmbedBuilder, inlineCode, Message } from "discord.js";
 import { MjsDatabase } from "./sql_db";
 import { getAmaeIdFromNickname } from "./amae_api";
-import { ANSI_COLOR, ansiFormat, formatFixed2, MJS_ERROR_TYPE, MjsError } from "./common";
+import {
+  ANSI_COLOR,
+  ansiFormat,
+  formatFixed2,
+  MJS_ERROR_TYPE,
+  MjsError,
+} from "./common";
 import { MajsoulUser } from "./majsoul_user";
 import { Rank } from "./rank";
 import { table } from "table";
@@ -14,7 +20,7 @@ import { parseArgs } from "util";
  * @returns
  */
 export const leaderboardHandler = async (
-  event: Message<boolean>,
+  event: Message<boolean> | null,
   args: string[],
   embed: EmbedBuilder
 ): Promise<string | undefined> => {
@@ -53,41 +59,56 @@ export const leaderboardHandler = async (
 
     let sortKey: keyof typeof sortOptions = "points";
     let pageIndex = 1;
-    
+
     // argument parsing
     const options = {
-      'sortby': {
-        type: 'string' as const,
-        short: 's'
+      sortby: {
+        type: "string" as const,
+        short: "s",
       },
-      'page': {
-        type: 'string' as const,
-        short: 'p'
-      }
-    }
-    const {values: argValues, positionals: argPositionals} = parseArgs({args, options, allowPositionals: true});
-    
+      page: {
+        type: "string" as const,
+        short: "p",
+      },
+    };
+    const { values: argValues, positionals: argPositionals } = parseArgs({
+      args,
+      options,
+      allowPositionals: true,
+    });
+
     const rawSortKey = argValues.sortby || "points";
     // Allow page index to be passed in as a positional argument or an option.
-    const rawPageIndex = parseInt(argPositionals[0]) || parseInt(String(argValues.page));
-    
+    const rawPageIndex =
+      parseInt(argPositionals[0]) || parseInt(String(argValues.page));
+
     if (rawSortKey in sortOptions) {
       sortKey = rawSortKey as keyof typeof sortOptions;
     } else {
-      return `Unrecognized sort key. Options are ${Object.keys(sortOptions).map(x => inlineCode(x)).join(', ')}.`
+      return `Unrecognized sort key. Options are ${Object.keys(sortOptions)
+        .map((x) => inlineCode(x))
+        .join(", ")}.`;
     }
-    
+
     if (!isNaN(rawPageIndex)) {
       pageIndex = rawPageIndex;
     }
-    
-    const promises = linkedAccounts.map((user) => {
-      const majsoulUser = new MajsoulUser(user.amaeId);
-      return majsoulUser.fetchLightStats();
-    });
 
-    // Fetch user data in parallel to save time
-    const majsoulUsers = await Promise.all(promises);
+    // const promises = linkedAccounts.map((user) => {
+    //   const majsoulUser = new MajsoulUser(user.amaeId);
+    //   return majsoulUser.fetchLightStats();
+    // });
+
+    // // Fetch user data in parallel to save time
+    // const majsoulUsers = await Promise.all(promises);
+
+    const majsoulUsers = [];
+
+    for (const user of linkedAccounts) {
+      const majsoulUser = new MajsoulUser(user.amaeId);
+      const stats = await majsoulUser.fetchLightStats();
+      majsoulUsers.push(stats);
+    }
 
     const headers = ["Rank", "Name", "Points", "+/-", "Avg."];
 
@@ -135,14 +156,17 @@ export const leaderboardHandler = async (
           `${nicknameDisplay}`,
           ptsString,
           deltaStr,
-          formatFixed2(user.avgPlacement || 0)
+          formatFixed2(user.avgPlacement || 0),
         ];
       });
 
     pageIndex = Math.min(pageIndex, Math.ceil(rows.length / MAX_ROWS));
-    
+
     // Add fake pagination because discord cant have more than 1024 characters in a field.
-    const pagedRows = rows.slice((pageIndex - 1) * MAX_ROWS, pageIndex * MAX_ROWS);
+    const pagedRows = rows.slice(
+      (pageIndex - 1) * MAX_ROWS,
+      pageIndex * MAX_ROWS
+    );
 
     // Split table into left and right half because DISCORD'S MONOSPACE FONT
     // ISNT MONOSPACE FOR NON-LATIN CHARACTERS
@@ -151,10 +175,15 @@ export const leaderboardHandler = async (
     // Use custom borders to make the illusion of one contiguous table.
 
     const COL_TO_SPLIT = 2;
-    
+
     const drawHorizontalLine = (lineIndex: number, rowCount: number) => {
-          return lineIndex === 0 || lineIndex === 1 || lineIndex === rowCount || lineIndex % 5 === 1;
-        };
+      return (
+        lineIndex === 0 ||
+        lineIndex === 1 ||
+        lineIndex === rowCount ||
+        lineIndex % 5 === 1
+      );
+    };
 
     // Ranking and username
     const leftSide = table(
@@ -169,8 +198,8 @@ export const leaderboardHandler = async (
           topRight: "═",
           bottomRight: "═",
         },
-        drawHorizontalLine
-      },
+        drawHorizontalLine,
+      }
     );
 
     // Points and delta
@@ -199,14 +228,20 @@ export const leaderboardHandler = async (
         inline: true,
       }
     );
-    embed.setDescription(`${inlineCode('+/-')}: Rank point change in the past week.\n${inlineCode('Avg.')}: Average hanchan placement over the past 6 months.`);
+    embed.setDescription(
+      `${inlineCode("+/-")}: Rank point change in the past week.\n${inlineCode(
+        "Avg."
+      )}: Average hanchan placement over the past 6 months.`
+    );
   } catch (e: any) {
     console.error(e);
     throw e;
   }
-  event.reply({
-    embeds: [embed],
-  });
+  if (event) {
+    event.reply({
+      embeds: [embed],
+    });
+  }
 
   return "";
 };

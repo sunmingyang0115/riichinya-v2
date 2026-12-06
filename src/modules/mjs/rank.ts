@@ -89,11 +89,11 @@ export class Rank {
       console.error(`Unknown rank: ${amaeRank}`);
       throw TypeError(`Unknown rank: ${amaeRank}`);
     }
-    
+
     this.majorRank = majorRank as MAJOR_RANK;
     this.minorRank = minorRank;
     this.points = points + delta;
-    
+
     // Amae servers doesnt actually store the latest rank points, need to calculate it using points + delta.
     // We need to handle overflow, e.g. points=1350/1400 + delta=100 => 1450/1400.
     if (this.points >= this.getUpgradePts()) {
@@ -105,6 +105,7 @@ export class Rank {
       this.points = this.getUpgradePts() / 2;
     }
   }
+
   getUpgradePts(): number {
     switch (this.majorRank) {
       case MAJOR_RANK.Ex:
@@ -147,7 +148,9 @@ export class Rank {
   // E.g. 1350/1400
   ptsToString(): string {
     if (this.majorRank === MAJOR_RANK.Cl) {
-      return `${formatFixed1(this.points/100)}/${formatFixed1(this.getUpgradePts()/100)}`;
+      return `${formatFixed1(this.points / 100)}/${formatFixed1(
+        this.getUpgradePts() / 100
+      )}`;
     }
     return `${this.points}/${this.getUpgradePts()}`;
   }
@@ -173,5 +176,21 @@ export class Rank {
   getImage(): string {
     const ROOT_ASSETS_URL = `https://raw.githubusercontent.com/sunmingyang0115/riichinya-v2/refs/heads/main/assets`;
     return `${ROOT_ASSETS_URL}/${this.rankToShortString()}.png`;
+  }
+
+  toObject(): any {
+    return {
+      majorRank: this.majorRank,
+      minorRank: this.minorRank,
+      points: this.points,
+    };    
+  }
+
+  static fromObject(data: {majorRank: MAJOR_RANK, minorRank: number, points: number}) {
+    const instance = Object.create(Rank.prototype);
+    instance.majorRank = data.majorRank;
+    instance.minorRank = data.minorRank;
+    instance.points = data.points;
+    return instance;
   }
 }

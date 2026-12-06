@@ -1,6 +1,7 @@
 import { EmbedBuilder, inlineCode, Message } from "discord.js";
 import { UserIdData, MjsDatabase } from "./sql_db";
 import {
+  ALL_MODES,
   amaeUrl,
   formatFixed2,
   formatPercent,
@@ -193,7 +194,7 @@ export const statsHandler = async (
 
     const majsoulUser = new MajsoulUser(userData.amaeId);
     const { playerStats, playerExtendedStats } =
-      await majsoulUser.fetchFullStats(game_limit);
+      await majsoulUser.fetchFullStats(game_limit, ALL_MODES, false);
 
     if (
       !majsoulUser.extendedStats ||

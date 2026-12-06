@@ -11,13 +11,29 @@ import {
   PlayerExtendedStatsResponse,
   PlayerStatsResponse,
   Result,
+  sleep,
 } from "./common";
 import { MAJOR_RANK, Rank } from "./rank";
-import { ThreadMemberFlagsBitField } from "discord.js";
+
+type cacheType = {
+  [amaeId: string]: {
+    amaeId: string;
+    mjsNickname?: string;
+    defaultMode?: MJS_MODE;
+    recentResults?: Result[];
+    rank?: Rank;
+    rankLastWeek?: Rank;
+    avgPlacement?: number;
+    playerStats: { [modeStr: string]: PlayerStatsResponse };
+    extendedStats: { [modeStr: string]: PlayerExtendedStatsResponse };
+  };
+};
+
+const cache: cacheType = {};
 
 export class MajsoulUser {
   amaeId: string;
-  mjsNickname = "";
+  mjsNickname?: string = "";
   defaultMode?: MJS_MODE;
   recentResults?: Result[];
   rank?: Rank;
@@ -119,7 +135,11 @@ export class MajsoulUser {
   getPtDeltaStr() {
     const delta = this.getPtDelta();
     if (delta === 0) return "+0";
-    return `${delta > 0 ? "+" : ""}${this.rank?.majorRank === MAJOR_RANK.Cl ? formatFixed1(delta / 100) : delta.toString()}`;
+    return `${delta > 0 ? "+" : ""}${
+      this.rank?.majorRank === MAJOR_RANK.Cl
+        ? formatFixed1(delta / 100)
+        : delta.toString()
+    }`;
   }
 
   /**
@@ -130,11 +150,22 @@ export class MajsoulUser {
    */
   async fetchFullStats(
     limit = 0,
-    modes = ALL_MODES
+    modes = ALL_MODES,
+    useCache = true
   ): Promise<{
     playerStats: PlayerStatsResponse;
     playerExtendedStats: PlayerExtendedStatsResponse;
   }> {
+    if (useCache) {
+      const hasCache = this.loadFromCache();
+      if (hasCache) {
+        console.log(`Loaded stats for ${this.amaeId} from Cache.`)
+        return {
+          playerStats: this.playerStats[modes.join(".")],
+          playerExtendedStats: this.extendedStats[modes.join(".")],
+        };
+      }
+    }
     let oldestGameStart = undefined;
     if (limit) {
       const playerRecords = await getPlayerRecords(
@@ -148,6 +179,7 @@ export class MajsoulUser {
         playerRecords[Math.min(limit, playerRecords.length - 1)];
       oldestGameStart = unix(oldestGame.startTime);
     }
+    sleep(1000);
     const playerStats = await getPlayerStats(
       this.amaeId,
       oldestGameStart,
@@ -155,13 +187,14 @@ export class MajsoulUser {
       (modes = modes)
     );
     const playedModes: MJS_MODE[] = playerStats.played_modes;
+    sleep(1000);
     const playerExtendedStats = await getExtendedPlayerStats(
       this.amaeId,
       oldestGameStart,
       undefined,
       playedModes
     );
-
+    sleep(1000);
     const last20Games = await getPlayerRecords(
       this.amaeId,
       undefined,
@@ -208,6 +241,9 @@ export class MajsoulUser {
     await this.getRankOneWeekAgo();
 
     this.defaultMode = Math.max(...playedModes);
+
+    this.saveToCache();
+
     return {
       playerStats: playerStats,
       playerExtendedStats: playerExtendedStats,
@@ -220,7 +256,14 @@ export class MajsoulUser {
    *
    * @returns
    */
-  async fetchLightStats() {
+  async fetchLightStats(useCache = true) {
+    if (useCache) {
+      const hasCache = this.loadFromCache();
+      if (hasCache) {
+        console.log(`Loaded light stats for ${this.amaeId} from Cache.`)
+        return this;
+      }
+    }
     const startDate = dayjs().subtract(6, "months");
     let playerStats: PlayerStatsResponse;
     try {
@@ -231,6 +274,7 @@ export class MajsoulUser {
         undefined
       );
     } catch {
+      sleep(1000);
       playerStats = await getPlayerStats(
         this.amaeId,
         undefined,
@@ -246,8 +290,48 @@ export class MajsoulUser {
       playerStats.level.delta
     );
 
+    sleep(1000);
+
     await this.getRankOneWeekAgo();
+    
+    this.saveToCache();
 
     return this;
+  }
+
+  toObject() {
+    return {
+      amaeId: this.amaeId,
+      mjsNickname: this.mjsNickname,
+      defaultMode: this.defaultMode,
+      recentResults: this.recentResults,
+      rank: this.rank?.toObject(),
+      rankLastWeek: this.rankLastWeek?.toObject(),
+      avgPlacement: this.avgPlacement,
+      playerStats: this.playerStats,
+      extendedStats: this.extendedStats,
+    };
+  }
+
+  saveToCache() {
+    cache[this.amaeId] = this.toObject();
+  }
+
+  loadFromCache() {
+    const data = cache[this.amaeId];
+    if (!data) return false;
+
+    this.mjsNickname = data.mjsNickname;
+    this.defaultMode = data.defaultMode;
+    this.recentResults = data.recentResults;
+    this.rank = data.rank ? Rank.fromObject(data.rank) : null;
+    this.rankLastWeek = data.rankLastWeek
+      ? Rank.fromObject(data.rankLastWeek)
+      : null;
+    this.avgPlacement = data.avgPlacement;
+    this.playerStats = data.playerStats;
+    this.extendedStats = data.extendedStats;
+
+    return true;
   }
 }
