@@ -43,14 +43,23 @@ const amaeGet = async <T>(path: string, cacheKey = ""): Promise<T> => {
       const cacheContents = cache.get<T>(cacheKey);
       return cacheContents!;
     }
+    if (!process.env.AMAE_API_TOKEN) {
+      throw new Error("No Amae Koromo API token set.");
+    }
     console.log("Making request to: ", path);
-    const response = await axios.get(`${API_ROOT}/${path}`);
+    const response = await axios.get(`${API_ROOT}/${path}`,
+      {
+        headers: {
+          Authorization: `Bearer ${process.env.AMAE_API_TOKEN}`
+        }
+      } 
+    );
     if (cacheKey) {
       cache.set(cacheKey, response.data);
     }
     return response.data;
   } catch (e) {
-    throw (e as AxiosError).toJSON();
+    throw (e);
   }
 };
 

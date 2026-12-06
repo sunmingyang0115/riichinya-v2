@@ -1,4 +1,4 @@
-import { APIInteractionGuildMember, GuildMember } from "discord.js";
+import { APIInteractionGuildMember, GuildMember, PermissionFlagsBits, PermissionsBitField } from "discord.js";
 import { BotConfig } from "./bot_config";
 
 type WriteAccessMember = GuildMember | APIInteractionGuildMember | null;
@@ -17,6 +17,11 @@ export const hasWriteAccess = (
 
     if (member === null || conf.roleWriteAccess.length === 0) {
         return false;
+    }
+    
+    // Admins automatically have write perms
+    if (member.permissions instanceof PermissionsBitField && member.permissions.has(PermissionFlagsBits.Administrator)) {
+        return true;
     }
 
     const memberRoleIds = Array.isArray(member.roles)

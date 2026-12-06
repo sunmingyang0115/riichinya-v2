@@ -19,7 +19,7 @@ export class MessageCommandManager {
         if (m.guildId === null || !BotProperties.activeGuilds.includes(m.guildId!)) return;
 
         const frag = m.content.split(/\s+/g);
-        if (frag[0] == BotProperties.prefix && this.messageMap.has(frag[1])) {
+        if (frag[0].toLowerCase() == BotProperties.prefix && this.messageMap.has(frag[1])) {
             const handler = this.messageMap.get(frag[1])!;
             try {
                 await handler(conf, m, frag.slice(2));
